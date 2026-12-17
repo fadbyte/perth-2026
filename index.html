@@ -357,6 +357,8 @@
   .suglist li::before { content: ""; position: absolute; left: 0; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--flight-ink); }
   .suglist b { display: block; font-weight: 600; font-size: 12.5px; font-style: italic; }
   .suglist span { color: var(--muted); font-style: italic; }
+  a.maplink { color: var(--flight-ink); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; font-style: inherit; font-weight: inherit; }
+  .suglist span a.maplink, .sug-mini span a.maplink { display: inline; color: var(--flight-ink); }
   @media (max-width: 560px) { .daycol { flex: 0 0 84vw; } .day { flex: 0 0 auto; } }
 
   /* Travellers */
@@ -1516,6 +1518,17 @@ window.TRIP = {
   var DAY = 86400000;
   var $ = function (id) { return document.getElementById(id); };
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // rich(): escaped text, plus [label](https://…) and bare https:// links. Only https URLs become links.
+  function rich(t) {
+    var src = String(t == null ? '' : t), out = '', last = 0, m;
+    var re = /\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s)]+)/g;
+    while ((m = re.exec(src))) {
+      var url = m[2] || m[3], label = m[1] || m[3];
+      out += esc(src.slice(last, m.index)) + '<a class="maplink" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
+      last = re.lastIndex;
+    }
+    return out + esc(src.slice(last));
+  }
   function store(k, v) { try { v == null ? localStorage.removeItem(KEY(k)) : localStorage.setItem(KEY(k), v); } catch (e) {} }
   function read(k) { try { return localStorage.getItem(KEY(k)); } catch (e) { return null; } }
 
@@ -1974,8 +1987,8 @@ window.TRIP = {
       return '<div class="daycol" id="d' + i + '" data-i="' + i + '"><div class="day ' + (kind === 'rest' ? '' : kind) + '"><div class="dtop"><span class="ddate">' + dt.getDate() + ' ' + MON[dt.getMonth()] + ' <span class="ddate-dow">· ' + DOW[dt.getDay()] + '</span></span>' +
         '<span class="wx">' + icon(d.wx) + '<b>' + esc(d.hi || '') + '</b><i>' + esc(d.lo || '') + '</i></span></div>' +
         '<div class="dcol"><span class="dtag ' + tagcls + '">' + esc(d.tag || '') + '</span><span class="dplace">' + esc(d.place || '') + '</span></div>' +
-        '<div class="dmain"><span class="dwhere">' + esc(d.where) + '</span><p class="ddesc">' + esc(d.desc || '') + '</p><ul class="dnotes">' + (d.notes || []).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div></div>' +
-        '<div class="sug"><span class="sugh">Suggestions</span><ul class="suglist">' + (d.sug || []).map(function (s) { return '<li><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></li>'; }).join('') + '</ul></div></div>';
+        '<div class="dmain"><span class="dwhere">' + esc(d.where) + '</span><p class="ddesc">' + rich(d.desc || '') + '</p><ul class="dnotes">' + (d.notes || []).map(function (n) { return '<li>' + rich(n) + '</li>'; }).join('') + '</ul></div></div>' +
+        '<div class="sug"><span class="sugh">Suggestions</span><ul class="suglist">' + (d.sug || []).map(function (s) { return '<li><b>' + rich(s[0]) + '</b><span>' + rich(s[1]) + '</span></li>'; }).join('') + '</ul></div></div>';
     }).join('');
     var chips = (T.days || []).map(function (d, i) { var dt = dayDate(i); return '<button class="daychip" data-gi="' + i + '"><span class="dc-dow">' + DOW[dt.getDay()] + '</span><span class="dc-num">' + dt.getDate() + '</span></button>'; }).join('');
     var W = T.weather || {};
@@ -2081,7 +2094,7 @@ window.TRIP = {
     var built = (i != null && T.days[i] && T.days[i].sug) ? T.days[i].sug.filter(function (sg) { return sg[0]; }) : [];
     var mine = store.sug.filter(function (x) { return i == null ? false : x.day === i; });
     var body = '';
-    built.slice(0, 3).forEach(function (sg) { body += '<p class="sug-mini"><b>' + esc(sg[0]) + '</b><br><span>' + esc(sg[1]) + '</span></p>'; });
+    built.slice(0, 3).forEach(function (sg) { body += '<p class="sug-mini"><b>' + rich(sg[0]) + '</b><br><span>' + rich(sg[1]) + '</span></p>'; });
     mine.forEach(function (x) { body += '<p class="sug-mini mine"><b>' + esc(x.text) + '</b>' + (x.note ? '<br><span>' + esc(x.note) + '</span>' : '') + ' <button class="xmini" data-delidea="sug:' + x.id + '" aria-label="Remove">&times;</button></p>'; });
     if (!body) body = '<p class="emptymsg">' + (i == null ? 'No ideas yet. Tap + to add somewhere you want to go — pick which day it belongs to.' : 'Nothing planned for today. Tap + to add an idea.') + '</p>';
     return '<div class="card"><div class="cardhead"><h2>Suggestions</h2><button class="addbtn small" data-addidea="sug" aria-label="Add a suggestion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>' + body + '</div>';
@@ -2141,7 +2154,7 @@ window.TRIP = {
       h += '<p class="now-where">' + esc(day.where) + '</p>';
       var isDrive = /→|->|—/.test(day.where) && day.kind !== 'rest';
       if (isDrive) h += '<p style="margin-top:2px"><span class="drive-chip ' + day.kind + '">' + esc(day.tag || 'Drive') + '</span></p>';
-      h += '<p class="now-sub" style="margin-top:8px">' + esc(day.desc) + '</p><button class="linkbtn" data-screen="plan">See the full day →</button></div>';
+      h += '<p class="now-sub" style="margin-top:8px">' + rich(day.desc) + '</p><button class="linkbtn" data-screen="plan">See the full day →</button></div>';
       // Card 2 — Stays (split vertically when families differ)
       var stays = staysFor(i);
       if (stays.length) {
